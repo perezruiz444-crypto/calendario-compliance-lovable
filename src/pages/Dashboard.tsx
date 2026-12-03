@@ -102,7 +102,7 @@ export default function Dashboard() {
     if (!loading && !user) {
       navigate('/auth');
     }
-  }, [user, role, loading, navigate]);
+  }, [user, role, loading, navigate, location.state]);
 
   // User is authenticated but has no role assigned
   if (!loading && user && !role) {
