@@ -26,6 +26,7 @@ import { ObligacionesPorUrgencia } from '@/components/obligaciones/ObligacionesP
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronDown } from 'lucide-react';
 import { ocurrenciasCumplidas } from '@/lib/obligaciones';
+import { DIAS_POR_VENCER, semaforoEstado, type SemaforoEstado } from '@/lib/semaforo';
 
 interface FcEvent {
   id: string;
@@ -72,7 +73,7 @@ const TYPE_HELP: Record<EventType, string> = {
   tarea: 'Pendientes operativos del despacho',
 };
 const TYPE_COLORS: Record<EventType, string> = {
-  obligacion: 'hsl(262 83% 58%)',
+  obligacion: 'hsl(var(--primary))',
   tarea: 'hsl(25 95% 53%)',
 };
 
@@ -84,6 +85,18 @@ interface DashboardCalendarProps {
   refreshKey?: number;
 }
 
+const SEMAFORO_EVENT_COLORS: Record<SemaforoEstado, { bg: string; border: string }> = {
+  cumplida: { bg: 'hsl(var(--success) / 0.25)', border: 'hsl(var(--success))' },
+  vencida: { bg: 'hsl(var(--destructive) / 0.15)', border: 'hsl(var(--destructive))' },
+  por_vencer: { bg: 'hsl(var(--warning) / 0.18)', border: 'hsl(var(--warning))' },
+  al_corriente: { bg: 'hsl(var(--success) / 0.08)', border: 'hsl(var(--success))' },
+};
+
+/** Semáforo de obligaciones: rojo vencida · amarillo vence en ≤7 días · verde al corriente o cumplida. */
+function semaforoColor(daysUntil: number, isDone: boolean): { bg: string; border: string } {
+  return SEMAFORO_EVENT_COLORS[semaforoEstado(daysUntil, isDone) ?? 'al_corriente'];
+}
+
 function eventColor(type: string, prioridad?: string, isOverdue?: boolean, isDone?: boolean): { bg: string; border: string } {
   if (isDone) return { bg: 'hsl(var(--success) / 0.15)', border: 'hsl(var(--success))' };
   if (isOverdue) return { bg: 'hsl(var(--destructive) / 0.15)', border: 'hsl(var(--destructive))' };
@@ -93,9 +106,14 @@ function eventColor(type: string, prioridad?: string, isOverdue?: boolean, isDon
     if (prioridad === 'baja')  return { bg: 'hsl(var(--success) / 0.15)', border: 'hsl(var(--success))' };
     return { bg: 'hsl(var(--primary) / 0.12)', border: 'hsl(var(--primary))' };
   }
-  if (type === 'obligacion') return { bg: 'hsl(262 83% 58% / 0.12)', border: 'hsl(262 83% 58%)' };
   return { bg: 'hsl(var(--muted))', border: 'hsl(var(--border))' };
 }
+
+const SEMAFORO_LEYENDA = [
+  { label: 'Vencida', color: 'hsl(var(--destructive))' },
+  { label: `Vence en ${DIAS_POR_VENCER} días o menos`, color: 'hsl(var(--warning))' },
+  { label: 'Al corriente / cumplida', color: 'hsl(var(--success))' },
+];
 
 const EVENT_ICONS: Record<string, React.ReactNode> = {
   tarea: <ClipboardList className="h-3 w-3 flex-shrink-0 inline-block" />,
@@ -208,9 +226,8 @@ export default function DashboardCalendar({ onEventClick, height = '580px', filt
       const tipo=selectObligationType(rules,{id:ob.obligacion_id,catalogo_id:ob.obligaciones?.catalogo_id??null});
       if(obligationsV2Enabled&&!includeObligationAction(tipo,ob.origen_fecha,ob.evento_id))return;
       const isDone = cumplidasSet.has(ob.id) || (!obligationsV2Enabled&&ob.estado==='cumplida');
-      const overdue = !isDone && calendarDaysUntil(ob.fecha_vencimiento) < 0;
       const nombre = ob.obligaciones?.nombre ?? 'Obligación';
-      const { bg, border } = eventColor('obligacion', undefined, overdue, isDone);
+      const { bg, border } = semaforoColor(calendarDaysUntil(ob.fecha_vencimiento), isDone);
       allEvents.push({
         id: `oc-${ob.id}`,
         title: `${isDone ? '✓ ' : ''}${nombre}${ob.empresas?.razon_social ? ` · ${ob.empresas.razon_social}` : ''}`,
@@ -238,7 +255,7 @@ export default function DashboardCalendar({ onEventClick, height = '580px', filt
       for(const review of latestScheduledReviews(reviews)){
         const ob=parents.find(o=>o.id===review.obligacion_id);
         if(!ob||selectObligationType(rules,ob)!=='condicion'||!review.proxima_revision||!((review.proxima_revision>=viewStart&&review.proxima_revision<viewEnd)||(review.proxima_revision>=hoy&&review.proxima_revision<=limite)))continue;
-        const colors=eventColor('obligacion',undefined,review.proxima_revision<hoy);
+        const colors=semaforoColor(calendarDaysUntil(review.proxima_revision),false);
         allEvents.push({id:`revision-${review.id}`,title:`Revisión interna: ${ob.nombre}`,start:review.proxima_revision,allDay:true,backgroundColor:colors.bg,borderColor:colors.border,textColor:'hsl(var(--foreground))',extendedProps:{type:'obligacion',rawId:ob.id,empresaId:ob.empresa_id,revisionId:review.id,categoria:ob.categoria,origenFecha:'interna'}});
       }
     }
@@ -358,6 +375,16 @@ export default function DashboardCalendar({ onEventClick, height = '580px', filt
                   </button>
                 );
               })}
+            {activeTypes.has('obligacion') && (
+              <div className="flex flex-wrap items-center gap-3 px-1 text-xs text-muted-foreground" aria-label="Semáforo de obligaciones">
+                {SEMAFORO_LEYENDA.map(item => (
+                  <span key={item.label} className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: item.color }} />
+                    {item.label}
+                  </span>
+                ))}
+              </div>
+            )}
             <button type="button" aria-pressed={hideCompleted} onClick={() => setHideCompleted(value => !value)}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-none text-xs font-medium border transition-colors ${hideCompleted ? 'bg-primary/10 border-primary/40 text-primary' : 'bg-background border-border text-muted-foreground'}`}>
               Ocultar cumplidas

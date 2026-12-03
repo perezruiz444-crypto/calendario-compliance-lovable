@@ -135,7 +135,7 @@ export default function ClientOnboardingTour({ isOpen, onClose }: Props) {
     {
       title: 'Historial de cumplimiento siempre disponible',
       subtitle: 'Tu historial seguro y exportable',
-      desc: 'Ante una auditoría del SAT o una revisión interna, tu historial de cumplimiento está listo para exportar. En la sección "Reportes" descarga en PDF o Excel cada obligación registrada con fecha, responsable y estado.',
+      desc: 'Ante una auditoría del SAT o una revisión interna, tu historial de cumplimiento está listo para exportar. Cada obligación que marcas como cumplida queda registrada con fecha y estado, y tu consultor puede generarte el reporte en PDF o Excel cuando lo necesites.',
       illustration: (
         <div className="relative w-full h-44 bg-muted rounded-lg flex items-center justify-center border border-border/40 overflow-hidden">
           <div className="flex items-center gap-3 relative z-10">
@@ -153,7 +153,7 @@ export default function ClientOnboardingTour({ isOpen, onClose }: Props) {
         </div>
       ),
       bulletPoints: [
-        { title: 'Respaldos a la mano:', text: 'Acceso ilimitado al histórico de acuses presentados.' },
+        { title: 'Respaldos a la mano:', text: 'Los acuses que adjuntes quedan guardados junto a cada cumplimiento.' },
         { title: 'Cumplimiento oficial:', text: 'Prueba sólida de cumplimiento para auditorías de IMMEX/PROSEC.' },
       ]
     }
@@ -235,7 +235,7 @@ export default function ClientOnboardingTour({ isOpen, onClose }: Props) {
             >
               {step === totalSteps ? (
                 <>
-                  Ir al dashboard <Sparkles className="w-3.5 h-3.5" />
+                  Empezar <Sparkles className="w-3.5 h-3.5" />
                 </>
               ) : (
                 <>

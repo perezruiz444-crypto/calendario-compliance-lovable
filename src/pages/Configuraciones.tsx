@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
 import { CatalogoAdmin } from '@/components/configuraciones/CatalogoAdmin';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Loader2, Shield, Bell, Settings, Clock, History, Search, ChevronRight, User, Lock, BookOpen } from 'lucide-react';
+import { Loader2, Shield, Bell, Settings, Clock, History, Search, ChevronRight, User, Lock, BookOpen, PlayCircle } from 'lucide-react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { ReminderRulesManager } from '@/components/notifications/ReminderRulesManager';
 import ProfileSection from '@/components/configuraciones/ProfileSection';
@@ -25,7 +27,16 @@ interface SectionItem {
 }
 
 export default function Configuraciones() {
-  const { role } = useAuth();
+  const { role, user } = useAuth();
+  const navigate = useNavigate();
+  const tourKey = user ? `compliance_onboarding_done_${user.id}` : null;
+  const [tourAlInicio, setTourAlInicio] = useState(() => !!tourKey && !localStorage.getItem(tourKey));
+  const toggleTourAlInicio = (on: boolean) => {
+    if (!tourKey) return;
+    if (on) localStorage.removeItem(tourKey); else localStorage.setItem(tourKey, 'true');
+    setTourAlInicio(on);
+    toast.success(on ? 'El tutorial se mostrará la próxima vez que entres.' : 'El tutorial ya no se mostrará al entrar.');
+  };
   const [searchParams, setSearchParams] = useSearchParams();
   const { isSupported, permission, isSubscribed, requestPermission, unsubscribe } = usePushNotifications();
   const [searchQuery, setSearchQuery] = useState('');
@@ -36,7 +47,7 @@ export default function Configuraciones() {
 
   const sections: SectionItem[] = [
     { id: 'perfil', label: 'Mi Perfil', description: 'Nombre, contacto y contraseña', icon: <User className="h-5 w-5" /> },
-    { id: 'general', label: 'General', description: 'Notificaciones push', icon: <Settings className="h-5 w-5" /> },
+    { id: 'general', label: 'General', description: role === 'cliente' ? 'Notificaciones push y tutorial' : 'Notificaciones push', icon: <Settings className="h-5 w-5" /> },
     { id: 'recordatorios', label: 'Recordatorios', description: 'Reglas de recordatorio automáticas', icon: <Clock className="h-5 w-5" />, adminOnly: true },
     { id: 'seguridad', label: 'Seguridad', description: 'Auditoría y actividad del sistema', icon: <Lock className="h-5 w-5" />, adminOnly: true },
     { id: 'catalogo', label: 'Catálogo', description: 'Catálogo maestro de obligaciones', icon: <BookOpen className="h-5 w-5" />, adminOnly: true },
@@ -189,6 +200,32 @@ export default function Configuraciones() {
                         )}
                       </CardContent>
                     </Card>
+                    {role === 'cliente' && (
+                      <Card className="group hover:shadow-md transition-shadow">
+                        <CardHeader className="pb-3">
+                          <CardTitle className="flex items-center gap-2 text-base">
+                            <div className="p-2 rounded-lg bg-primary/10 group-hover:bg-primary/15 transition-colors">
+                              <PlayCircle className="h-4 w-4 text-primary" />
+                            </div>
+                            Tutorial guiado
+                          </CardTitle>
+                          <CardDescription>Recorrido rápido por tu portal de cumplimiento</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="space-y-0.5">
+                              <Label htmlFor="tour-al-inicio" className="text-sm font-medium">Mostrar al iniciar sesión</Label>
+                              <p className="text-xs text-muted-foreground">Se abrirá automáticamente la próxima vez que entres</p>
+                            </div>
+                            <Switch id="tour-al-inicio" checked={tourAlInicio} onCheckedChange={toggleTourAlInicio} disabled={!tourKey} />
+                          </div>
+                          <Button variant="outline" size="sm" className="gap-2" onClick={() => navigate('/dashboard', { state: { reopenTour: true } })}>
+                            <PlayCircle className="h-4 w-4" />
+                            Ver tutorial ahora
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    )}
                   </div>
 
                 </div>
