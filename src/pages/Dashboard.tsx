@@ -98,7 +98,7 @@ export default function Dashboard() {
   }, [location.state?.reopenTour]);
 
   useEffect(() => {
-    if (!loading && user && role === 'cliente' && obligationsV2Enabled) { navigate('/pendientes', { replace: true }); return; }
+    if (!loading && user && role === 'cliente' && obligationsV2Enabled) { navigate('/pendientes', { replace: true, state: location.state }); return; }
     if (!loading && !user) {
       navigate('/auth');
     }
