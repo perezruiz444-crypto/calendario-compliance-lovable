@@ -235,7 +235,7 @@ export default function ClientOnboardingTour({ isOpen, onClose }: Props) {
             >
               {step === totalSteps ? (
                 <>
-                  Ir al dashboard <Sparkles className="w-3.5 h-3.5" />
+                  Empezar <Sparkles className="w-3.5 h-3.5" />
                 </>
               ) : (
                 <>
