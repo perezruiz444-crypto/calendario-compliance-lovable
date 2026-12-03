@@ -26,6 +26,7 @@ import { ObligacionesPorUrgencia } from '@/components/obligaciones/ObligacionesP
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronDown } from 'lucide-react';
 import { ocurrenciasCumplidas } from '@/lib/obligaciones';
+import { DIAS_POR_VENCER, semaforoEstado, type SemaforoEstado } from '@/lib/semaforo';
 
 interface FcEvent {
   id: string;
@@ -84,15 +85,16 @@ interface DashboardCalendarProps {
   refreshKey?: number;
 }
 
-/** Días o menos para considerar una obligación "por vencer" (amarillo del semáforo). */
-const DIAS_POR_VENCER = 7;
+const SEMAFORO_EVENT_COLORS: Record<SemaforoEstado, { bg: string; border: string }> = {
+  cumplida: { bg: 'hsl(var(--success) / 0.25)', border: 'hsl(var(--success))' },
+  vencida: { bg: 'hsl(var(--destructive) / 0.15)', border: 'hsl(var(--destructive))' },
+  por_vencer: { bg: 'hsl(var(--warning) / 0.18)', border: 'hsl(var(--warning))' },
+  al_corriente: { bg: 'hsl(var(--success) / 0.08)', border: 'hsl(var(--success))' },
+};
 
 /** Semáforo de obligaciones: rojo vencida · amarillo vence en ≤7 días · verde al corriente o cumplida. */
 function semaforoColor(daysUntil: number, isDone: boolean): { bg: string; border: string } {
-  if (isDone) return { bg: 'hsl(var(--success) / 0.25)', border: 'hsl(var(--success))' };
-  if (daysUntil < 0) return { bg: 'hsl(var(--destructive) / 0.15)', border: 'hsl(var(--destructive))' };
-  if (daysUntil <= DIAS_POR_VENCER) return { bg: 'hsl(var(--warning) / 0.18)', border: 'hsl(var(--warning))' };
-  return { bg: 'hsl(var(--success) / 0.08)', border: 'hsl(var(--success))' };
+  return SEMAFORO_EVENT_COLORS[semaforoEstado(daysUntil, isDone) ?? 'al_corriente'];
 }
 
 function eventColor(type: string, prioridad?: string, isOverdue?: boolean, isDone?: boolean): { bg: string; border: string } {

@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CATEGORIA_LABELS, formatDateShort, getPeriodLabel } from '@/lib/obligaciones';
 import { classifyObligation, effectiveActionState, summarizePeriod, validDateKey } from '@/lib/obligationModel';
 import type { OverviewAction, OverviewData, OverviewObligation, OverviewTask } from '@/lib/obligationOverviewData';
+import { calendarDaysUntil } from '@/lib/obligationDate';
+import { semaforoEstado, SEMAFORO_TEXT_CLASS } from '@/lib/semaforo';
 import { ANEXO30_DESCARGOS, ANEXO30_INICIAL } from '@/lib/anexo30';
 
 interface Props {
@@ -35,7 +37,19 @@ function statusLabel(accion: OverviewAction, ob: OverviewObligation, hoy: string
     if (accion.origenFecha === 'normativa' && ob.regla?.normativaValidada) return 'Vencida';
     return 'Fecha registrada pasada';
   }
-  return accion.fecha ? 'Pendiente' : 'Plazo por determinar';
+  if (!accion.fecha) return 'Plazo por determinar';
+  const dias = daysUntil(accion, hoy);
+  if (dias === null) return 'Pendiente';
+  if (dias === 0) return 'Vence hoy';
+  return semaforoEstado(dias, false) === 'por_vencer' ? `Vence en ${dias} día${dias === 1 ? '' : 's'}` : 'Al corriente';
+}
+function daysUntil(accion: OverviewAction, hoy: string): number | null {
+  if (!validDateKey(accion.fecha) || !validDateKey(hoy)) return null;
+  return calendarDaysUntil(accion.fecha, hoy);
+}
+function statusClass(accion: OverviewAction, hoy: string): string {
+  const estado = semaforoEstado(daysUntil(accion, hoy), accion.completada);
+  return estado ? SEMAFORO_TEXT_CLASS[estado] : 'text-muted-foreground';
 }
 function DateLabel({ accion, ob }: { accion: OverviewAction; ob: OverviewObligation }) {
   const label = accion.origenFecha === 'interna' ? 'Objetivo interno' : accion.origenFecha === 'normativa' && ob.regla?.normativaValidada ? 'Límite' : 'Fecha registrada';
@@ -94,7 +108,7 @@ export function ObligacionesOverview({ data, hoy, canRegister, onRegister, onHis
     return <article className="border-b last:border-b-0 py-5" key={ob.id}>
       <div className="flex flex-col sm:flex-row sm:justify-between gap-2">
         <div className="min-w-0"><h3 className="font-body font-medium text-base break-words">{ob.nombre}</h3><Metadata ob={ob} /></div>
-        <span className={`text-xs font-medium shrink-0 ${effectiveActionState(primary,hoy) === 'vencida' ? 'text-warning' : 'text-muted-foreground'}`}>{statusLabel(primary,ob,hoy)}</span>
+        <span className={`text-xs font-medium shrink-0 ${statusClass(primary,hoy)}`}>{statusLabel(primary,ob,hoy)}</span>
       </div>
       {onClassify&&<Button size="sm" variant="ghost" onClick={()=>onClassify(ob)}>Cambiar clasificación</Button>}
       <DateLabel accion={primary} ob={ob} />
