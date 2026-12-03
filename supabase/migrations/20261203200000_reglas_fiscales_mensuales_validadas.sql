@@ -1,9 +1,8 @@
 -- Reglas de calendario para 4 obligaciones fiscales mensuales del catálogo que hoy
 -- aparecen en "Por revisar" (parametros = {} → el motor no genera periodos).
 --
--- NO APLICAR sin firma: la restricción obligacion_reglas_validacion exige un usuario
--- real en validada_por. Reemplaza el correo de abajo por el de la persona que
--- valida el contenido normativo (administrador / responsable fiscal).
+-- Validado por fgarduno@russellbedford.mx el 2026-12-03 (requisito de la
+-- restricción obligacion_reglas_validacion: validada_por debe ser un usuario real).
 --
 -- Criterio: fecha NOMINAL más temprana que señala la norma, sin recorrer por días
 -- inhábiles (dias_habiles=false). Un día inhábil solo puede recorrer el plazo legal
@@ -19,18 +18,14 @@
 -- que vence el 17/12, queda como periodo 2026-12). Es la convención existente; las
 -- ocurrencias ya capturadas con la misma clave no se duplican (ON CONFLICT DO NOTHING).
 -- Solo se generan vencimientos desde hoy en adelante: no crea "vencidas" retroactivas.
-BEGIN;
-
-SET LOCAL app.validador_email = 'REEMPLAZAR_CON_CORREO_DEL_VALIDADOR';
-
 DO $$
 DECLARE
   v_validador uuid;
-  v_email text := current_setting('app.validador_email', true);
+  v_email text := 'fgarduno@russellbedford.mx';
 BEGIN
   SELECT id INTO v_validador FROM auth.users WHERE lower(email) = lower(v_email);
   IF v_validador IS NULL THEN
-    RAISE EXCEPTION 'Configura app.validador_email con el correo de un usuario existente (actual: %)', v_email;
+    RAISE EXCEPTION 'El validador % no existe en auth.users', v_email;
   END IF;
 
   INSERT INTO public.obligacion_reglas
@@ -66,4 +61,3 @@ END $$;
 -- Genera los periodos de los próximos 12 meses para todas las empresas con estas obligaciones.
 SELECT public.asegurar_horizonte_calendario(NULL);
 
-COMMIT;
