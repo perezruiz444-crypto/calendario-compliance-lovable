@@ -28,6 +28,7 @@ interface DashboardLayoutProps {
   children: ReactNode;
   currentPage?: string;
   onReopenTour?: () => void;
+  clientCompanyControl?: ReactNode;
 }
 
 const navItems = [
@@ -66,6 +67,7 @@ interface SidebarProps {
   simulatedRole: string | null;
   setSimulatedRole: (role: UserRole | null) => void;
   onReopenTour?: () => void;
+  clientCompanyControl?: ReactNode;
 }
 
 function SidebarContent({
@@ -73,7 +75,7 @@ function SidebarContent({
   empresaInfo, selectedEmpresaId, setSelectedEmpresaId,
   onNavigate, onSignOut,
   actualRole, simulatedRole, setSimulatedRole,
-  onReopenTour,
+  onReopenTour, clientCompanyControl,
 }: SidebarProps) {
   const filteredNav = obligationsV2Enabled && role === 'cliente'
     ? [{ icon: CheckSquare, label: 'Pendientes', path: '/pendientes', roles: ['cliente'] }, ...navItems.filter(item => item.path === '/mi-empresa')]
@@ -101,12 +103,12 @@ function SidebarContent({
             }}
           />
         )}
-        {role === 'cliente' && empresaInfo && (
+        {role === 'cliente' && (clientCompanyControl ?? (empresaInfo && (
           <div className="px-3 py-2 rounded-lg bg-sidebar-accent/60 border border-sidebar-border/40">
             <p className="text-[10px] font-semibold text-sidebar-foreground/50 uppercase tracking-wide mb-0.5">Mi Empresa</p>
             <p className="text-sm font-semibold text-sidebar-foreground truncate">{empresaInfo.razon_social}</p>
           </div>
-        )}
+        )))}
       </div>
 
       {/* Nav label */}
@@ -203,7 +205,7 @@ function SidebarContent({
 
 // ── Layout principal ───────────────────────────────────────────────────
 
-export default function DashboardLayout({ children, currentPage, onReopenTour }: DashboardLayoutProps) {
+export default function DashboardLayout({ children, currentPage, onReopenTour, clientCompanyControl }: DashboardLayoutProps) {
   const { user, role, signOut, actualRole, simulatedRole, setSimulatedRole } = useAuth();
   const navigate = useNavigate();
   const { selectedEmpresaId, setSelectedEmpresaId } = useEmpresaContext();
@@ -249,6 +251,7 @@ export default function DashboardLayout({ children, currentPage, onReopenTour }:
     simulatedRole,
     setSimulatedRole,
     onReopenTour,
+    clientCompanyControl,
   };
 
   return (

@@ -80,10 +80,30 @@ export default function Calendario() {
     );
   }
 
-  const showEmpresaSelector = !isCliente || empresas.length > 1;
+  const opcionesEmpresa = empresas.map(empresa => (
+    <SelectItem key={empresa.id} value={empresa.id}>{empresa.razon_social}</SelectItem>
+  ));
+  const selectorCliente = isCliente && empresas.length > 1 ? (
+    <Select value={empresaFiltrada ?? undefined} onValueChange={setEmpresaCliente}>
+      <SelectTrigger
+        aria-label="Empresa del calendario"
+        className="h-auto min-h-11 gap-2 rounded-lg border-sidebar-border/40 bg-sidebar-accent/60 text-left text-sidebar-foreground hover:bg-sidebar-accent [&>svg]:shrink-0"
+      >
+        <div className="min-w-0">
+          <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-sidebar-foreground/60">Mi Empresa</span>
+          <span className="block break-words font-semibold leading-snug">
+            <SelectValue placeholder="Selecciona una empresa" />
+          </span>
+        </div>
+      </SelectTrigger>
+      <SelectContent align="start" className="max-w-[min(24rem,calc(100vw-2rem))]">
+        {opcionesEmpresa}
+      </SelectContent>
+    </Select>
+  ) : undefined;
 
   return (
-    <DashboardLayout currentPage="/calendario">
+    <DashboardLayout currentPage="/calendario" clientCompanyControl={selectorCliente}>
       <div className="space-y-6">
         <PageHeader
           eyebrow="Agenda · Vencimientos"
@@ -94,25 +114,23 @@ export default function Calendario() {
             <Button variant="outline" size="sm" onClick={() => void exportCalendar()} disabled={exporting || !itemsFiltrados?.length} title="Descargar obligaciones pendientes de la vista actual con sus recordatorios">
               <Download className="w-3.5 h-3.5 mr-1.5" />{exporting ? 'Exportando…' : 'Descargar .ics'}
             </Button>
-            {showEmpresaSelector ? (
+            {!isCliente && (
               <div className="flex items-center gap-2 bg-card border border-border-subtle rounded-xl px-3 py-1.5 shadow-elegant">
                 <Building2 className="w-3.5 h-3.5 text-primary" />
                 <Select
                   value={empresaFiltrada ?? undefined}
-                  onValueChange={isCliente ? setEmpresaCliente : setSelectedEmpresaId}
+                  onValueChange={setSelectedEmpresaId}
                 >
                   <SelectTrigger aria-label="Empresa del calendario" className="w-[240px] border-0 shadow-none p-0 h-auto font-mono text-xs uppercase tracking-wider focus:ring-0">
-                    <SelectValue placeholder={isCliente ? 'Selecciona una empresa' : 'Todas las empresas'} />
+                    <SelectValue placeholder="Todas las empresas" />
                   </SelectTrigger>
                   <SelectContent>
-                    {!isCliente && <SelectItem value="all">Todas las empresas</SelectItem>}
-                    {empresas.map(e => (
-                      <SelectItem key={e.id} value={e.id}>{e.razon_social}</SelectItem>
-                    ))}
+                    <SelectItem value="all">Todas las empresas</SelectItem>
+                    {opcionesEmpresa}
                   </SelectContent>
                 </Select>
               </div>
-            ) : null}
+            )}
             </div>
           }
         />
