@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import DashboardCalendar from '@/components/dashboard/DashboardCalendar';
@@ -18,7 +19,7 @@ export default function Calendario() {
   const { user, role, loading } = useAuth();
   const { selectedEmpresaId, setSelectedEmpresaId } = useEmpresaContext();
   const navigate = useNavigate();
-  const [empresas, setEmpresas] = useState<{ id: string; razon_social: string }[]>([]);
+  const [empresaCliente, setEmpresaCliente] = useState<string | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -26,25 +27,38 @@ export default function Calendario() {
     if (!loading && !user) navigate('/auth');
   }, [user, loading, navigate]);
 
-  useEffect(() => {
-    if (role === 'cliente') return; // clientes no eligen empresa
-    supabase
-      .from('empresas')
-      .select('id, razon_social')
-      .order('razon_social')
-      .then(({ data }) => setEmpresas(data || []));
-  }, [role]);
+  const isCliente = role === 'cliente';
+  const { data: acceso, isError: empresasError } = useQuery({
+    queryKey: ['empresas-calendario', user?.id, role],
+    enabled: !!user && !!role,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('empresas').select('id, razon_social').order('razon_social');
+      if (error) throw error;
+      if (!isCliente || data.length <= 1) return { empresas: data, principal: data[0]?.id };
+      const { data: perfil, error: perfilError } = await supabase.from('profiles')
+        .select('empresa_id').eq('id', user!.id).maybeSingle();
+      if (perfilError) throw perfilError;
+      return { empresas: data, principal: perfil?.empresa_id };
+    },
+  });
+  const empresas = acceso?.empresas ?? [];
+  const empresaFiltrada = isCliente
+    ? empresas.find(empresa => empresa.id === empresaCliente)?.id ?? acceso?.principal ?? null
+    : selectedEmpresaId ?? 'all';
 
   const [exportItems, setExportItems] = useState<CalendarExportItem[] | null>(null);
   const [exporting, setExporting] = useState(false);
+  const itemsFiltrados = empresaFiltrada === 'all'
+    ? exportItems
+    : exportItems?.filter(item => item.empresaId === empresaFiltrada);
   const exportCalendar = async () => {
-    if (!exportItems?.length || exporting) return;
+    if (!itemsFiltrados?.length || exporting) return;
     setExporting(true);
     try {
       const { data, error } = await obligationOverviewClient.rpc('dias_recordatorio_calendario',
-        selectedEmpresaId && selectedEmpresaId !== 'all' ? { p_empresa_id: selectedEmpresaId } : {});
+        empresaFiltrada && empresaFiltrada !== 'all' ? { p_empresa_id: empresaFiltrada } : {});
       if (error) throw error;
-      const ics = buildCalendarIcs(exportItems, data ?? []);
+      const ics = buildCalendarIcs(itemsFiltrados, data ?? []);
       const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
@@ -66,7 +80,7 @@ export default function Calendario() {
     );
   }
 
-  const showEmpresaSelector = role !== 'cliente';
+  const showEmpresaSelector = !isCliente || empresas.length > 1;
 
   return (
     <DashboardLayout currentPage="/calendario">
@@ -77,21 +91,21 @@ export default function Calendario() {
           description="Revisa tus vencimientos y registra entregas sin salir del calendario."
           actions={
             <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void exportCalendar()} disabled={exporting || !exportItems?.length} title="Descargar obligaciones pendientes de la vista actual con sus recordatorios">
+            <Button variant="outline" size="sm" onClick={() => void exportCalendar()} disabled={exporting || !itemsFiltrados?.length} title="Descargar obligaciones pendientes de la vista actual con sus recordatorios">
               <Download className="w-3.5 h-3.5 mr-1.5" />{exporting ? 'Exportando…' : 'Descargar .ics'}
             </Button>
             {showEmpresaSelector ? (
               <div className="flex items-center gap-2 bg-card border border-border-subtle rounded-xl px-3 py-1.5 shadow-elegant">
                 <Building2 className="w-3.5 h-3.5 text-primary" />
                 <Select
-                  value={selectedEmpresaId ?? 'all'}
-                  onValueChange={(v) => setSelectedEmpresaId(v)}
+                  value={empresaFiltrada ?? undefined}
+                  onValueChange={isCliente ? setEmpresaCliente : setSelectedEmpresaId}
                 >
-                  <SelectTrigger className="w-[240px] border-0 shadow-none p-0 h-auto font-mono text-xs uppercase tracking-wider focus:ring-0">
-                    <SelectValue placeholder="Todas las empresas" />
+                  <SelectTrigger aria-label="Empresa del calendario" className="w-[240px] border-0 shadow-none p-0 h-auto font-mono text-xs uppercase tracking-wider focus:ring-0">
+                    <SelectValue placeholder={isCliente ? 'Selecciona una empresa' : 'Todas las empresas'} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Todas las empresas</SelectItem>
+                    {!isCliente && <SelectItem value="all">Todas las empresas</SelectItem>}
                     {empresas.map(e => (
                       <SelectItem key={e.id} value={e.id}>{e.razon_social}</SelectItem>
                     ))}
@@ -103,16 +117,18 @@ export default function Calendario() {
           }
         />
 
-        <DashboardCalendar
+        {empresasError && <p role="alert" className="text-sm text-muted-foreground">No pudimos cargar el filtro de empresas.</p>}
+        {(!isCliente || empresaFiltrada) && <DashboardCalendar
+          key={isCliente ? empresaFiltrada : 'equipo'}
           height="700px"
           refreshKey={refreshKey}
           onExportItemsChange={setExportItems}
-          filterEmpresaId={selectedEmpresaId}
+          filterEmpresaId={empresaFiltrada}
           onEventClick={(event) => {
             const { type, data } = event.resource;
             if (type === 'tarea') setTaskId(event.resource.rawId ?? data?.id ?? null);
           }}
-        />
+        />}
         <Suspense fallback={<p role="status">Cargando detalle…</p>}>
           {taskId && <TareaDetailSheet tareaId={taskId} open onOpenChange={open => { if (!open) setTaskId(null); }} onUpdate={() => setRefreshKey(value => value + 1)} />}
         </Suspense>
