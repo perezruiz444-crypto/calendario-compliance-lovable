@@ -7,14 +7,26 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 interface EmpresaContextType {
   selectedEmpresaId: string | null;
   setSelectedEmpresaId: (id: string | null) => void;
+  cliente: { userId: string; empresaId: string } | null;
+  setCliente: (selection: { userId: string; empresaId: string }) => void;
 }
 
 const EmpresaContext = createContext<EmpresaContextType>({
   selectedEmpresaId: null,
   setSelectedEmpresaId: () => {},
+  cliente: null,
+  setCliente: () => {},
 });
 
 export function EmpresaProvider({ children }: { children: ReactNode }) {
+  const [cliente, setClienteState] = useState<EmpresaContextType['cliente']>(() => {
+    try {
+      const selection = JSON.parse(sessionStorage.getItem('empresaActivaCliente') ?? 'null');
+      return typeof selection?.userId === 'string' && UUID_REGEX.test(selection.empresaId) ? selection : null;
+    } catch {
+      return null;
+    }
+  });
   const [selectedEmpresaId, setSelectedEmpresaIdState] = useState<string | null>(() => {
     const stored = localStorage.getItem('selectedEmpresaId');
     // Allow 'all' (special consolidated value for admins/consultants)
@@ -57,7 +69,10 @@ export function EmpresaProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <EmpresaContext.Provider value={{ selectedEmpresaId, setSelectedEmpresaId }}>
+    <EmpresaContext.Provider value={{ selectedEmpresaId, setSelectedEmpresaId, cliente, setCliente: selection => {
+      setClienteState(selection);
+      sessionStorage.setItem('empresaActivaCliente', JSON.stringify(selection));
+    } }}>
       {children}
     </EmpresaContext.Provider>
   );

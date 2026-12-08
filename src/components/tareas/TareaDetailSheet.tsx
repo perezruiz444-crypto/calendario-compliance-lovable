@@ -29,6 +29,7 @@ interface TareaDetailSheetProps {
   onOpenChange: (open: boolean) => void;
   tareaId: string;
   onUpdate?: () => void;
+  readOnly?: boolean;
 }
 
 const PRIORIDADES = [
@@ -44,7 +45,7 @@ const ESTADOS = [
   { value: 'cancelada', label: 'Cancelada', color: 'bg-destructive/15 text-destructive' },
 ];
 
-export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate }: TareaDetailSheetProps) {
+export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate, readOnly = false }: TareaDetailSheetProps) {
   const [tarea, setTarea] = useState<TareaDetalle | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [consultores, setConsultores] = useState<ConsultorResumen[]>([]);
@@ -114,6 +115,7 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
   };
 
   const updateField = useCallback(async (field: keyof TareaUpdate & keyof TareaDetalle, value: TareaUpdate[keyof TareaUpdate]) => {
+    if (readOnly) return;
     try {
       const patch: TareaUpdate = { [field]: value };
       const { error } = await supabase.from('tareas').update(patch).eq('id', tareaId);
@@ -125,9 +127,10 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
       logger.error('Error updating field:', error);
       toast.error('Error al actualizar');
     }
-  }, [tareaId, onUpdate]);
+  }, [tareaId, onUpdate, readOnly]);
 
   const startEditing = (field: EditableField, currentValue: string) => {
+    if (readOnly) return;
     setEditingField(field);
     setEditValue(currentValue || '');
   };
@@ -193,6 +196,7 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
               <button
                 key={e.value}
                 type="button"
+                disabled={readOnly}
                 onClick={() => updateField('estado', e.value)}
                 className={cn(
                   'px-3 py-1 rounded-none text-xs font-medium border transition-all',
@@ -220,6 +224,7 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
                     key={p.value}
                     type="button"
                     onClick={() => updateField('prioridad', p.value)}
+                    disabled={readOnly}
                     className={cn(
                       'px-3 py-1 rounded-none text-xs font-medium border transition-all',
                       tarea.prioridad === p.value
@@ -240,7 +245,7 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
               <div className="flex items-center gap-2">
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" size="sm" className="font-normal gap-2">
+                    <Button disabled={readOnly} variant="outline" size="sm" className="font-normal gap-2">
                       <CalendarIcon className="h-3.5 w-3.5" />
                       {tarea.fecha_vencimiento
                         ? format(parseCalendarDate(tarea.fecha_vencimiento), 'dd MMM yyyy', { locale: es })
@@ -258,7 +263,7 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
                     />
                   </PopoverContent>
                 </Popover>
-                {tarea.fecha_vencimiento && (
+                {!readOnly && tarea.fecha_vencimiento && (
                   <button type="button" onClick={() => updateField('fecha_vencimiento', null)} className="text-muted-foreground hover:text-destructive">
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -280,6 +285,7 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
               <label className="text-xs font-heading text-muted-foreground mb-1.5 block">Responsable principal</label>
               <div className="flex items-center gap-2">
                 <Select
+                  disabled={readOnly}
                   value={tarea.consultor_asignado_id || ''}
                   onValueChange={(v) => {
                     updateField('consultor_asignado_id', v || null);
@@ -305,6 +311,7 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
               <label className="text-xs font-heading text-muted-foreground mb-1.5 block">Categoría</label>
               <div className="flex items-center gap-2">
                 <Select
+                  disabled={readOnly}
                   value={tarea.categoria_id || ''}
                   onValueChange={(v) => {
                     updateField('categoria_id', v || null);
@@ -379,6 +386,7 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
                 <Paperclip className="h-3 w-3" /> Evidencias ({tarea.archivos_adjuntos?.length || 0})
               </label>
               <FileAttachments
+                readonly={readOnly}
                 empresaId={tarea.empresa_id}
                 tareaId={tarea.id}
                 attachments={tarea.archivos_adjuntos ?? []}
@@ -397,9 +405,9 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
               />
             </div>
 
-            <div className="border-t pt-5">
+            {!readOnly && <div className="border-t pt-5">
               <SendNotificationDialog tareaId={tareaId} />
-            </div>
+            </div>}
           </div>
         </ScrollArea>
       </SheetContent>

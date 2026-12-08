@@ -185,7 +185,12 @@ export function EmpresaCertificacionCard({ empresa, canEdit, onUpdate }: Empresa
           )}
         </div>
       ) : (
-        <p className="text-muted-foreground font-body">No registrado</p>
+        <div className="space-y-2">
+          <p className="text-muted-foreground font-body">No registrado</p>
+          {empresa.cert_iva_ieps_nota && (
+            <p className="font-body text-sm whitespace-pre-line break-words">{empresa.cert_iva_ieps_nota}</p>
+          )}
+        </div>
       )}
       <DomiciliosProgramaSection empresaId={empresa.id} programa="certificacion_iva_ieps" canEdit={canEdit} />
     </EditableInfoCard>

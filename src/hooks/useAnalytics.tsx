@@ -232,7 +232,7 @@ export function useAnalytics(empresaId?: string | null) {
       } else if (role === 'consultor') {
         await fetchConsultorAnalytics(common);
       } else if (role === 'cliente') {
-        await fetchClienteAnalytics(common);
+        await fetchClienteAnalytics({ ...common, empresa_id: empresaId === 'all' ? undefined : empresaId ?? undefined });
       }
     } catch (error) {
       logger.error('Error fetching analytics', error);

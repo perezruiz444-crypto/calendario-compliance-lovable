@@ -31,11 +31,7 @@ export function useObligationOverview(empresaId: string | null) {
     retry: false,
     queryFn: async () => {
       if (!user || !empresaId || !actualRole) throw new Error('Sesión no disponible');
-      if (actualRole === 'cliente') {
-        const { data, error } = await supabase.from('profiles').select('empresa_id').eq('id', user.id).maybeSingle();
-        if (error) throw error;
-        if (data?.empresa_id !== empresaId) throw new Error('No tienes acceso a esta empresa');
-      } else if (actualRole === 'consultor') {
+      if (actualRole === 'consultor') {
         const { data, error } = await supabase.from('consultor_empresa_asignacion').select('empresa_id').eq('consultor_id', user.id).eq('empresa_id', empresaId);
         if (error) throw error;
         if (!data?.length) throw new Error('No tienes acceso a esta empresa');

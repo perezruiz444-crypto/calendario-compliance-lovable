@@ -8,6 +8,7 @@ await fs.mkdir(evidenceDir,{recursive:true});
 const uid='10000000-0000-4000-8000-000000000002',company='20000000-0000-4000-8000-000000000001';
 const linkedCompany='20000000-0000-4000-8000-000000000003';
 const linkedName='Empresa paralela para pruebas de calendario, S. de R.L. de C.V.';
+const linkedTask='Tarea de la empresa paralela';
 const oid=n=>`40000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const cid=n=>`50000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const base='http://127.0.0.1:5179';
@@ -22,18 +23,31 @@ async function setup({deny=false,loseResponse=false,linked=false}={}){
  const rules=obligations.map((o,n)=>({id:`rule-${n}`,obligacion_id:o.id,catalogo_id:null,clasificacion_estado:'aprobada',normativa_estado:'pendiente',tipo_control:n===3?'condicion':'periodica',version:1,aplicabilidad:{},parametros:{}}));
  const companies=[companyRow];
  if(linked){
-  const linkedRow={id:linkedCompany,razon_social:linkedName,rfc:'PAR000000AAA'};
+  const linkedRow={id:linkedCompany,razon_social:linkedName,rfc:'PAR000000AAA',domicilio_fiscal:'Domicilio de la empresa paralela',immex_numero:'102-2016'};
   const linkedObligation={...obligations[0],id:oid(5),empresa_id:linkedCompany,nombre:'Entrega de empresa paralela',empresas:linkedRow};
   companies.unshift(linkedRow); // La empresa principal no tiene que aparecer primero.
   obligations.push(linkedObligation);
   occurrences.push({...occurrences[0],id:cid(5),obligacion_id:oid(5),empresa_id:linkedCompany,obligaciones:linkedObligation,empresas:linkedRow});
   rules.push({...rules[0],id:'rule-linked',obligacion_id:oid(5)});
  }
+ const tareas=linked ? [
+  {id:'80000000-0000-4000-8000-000000000001',empresa_id:company,titulo:'Tarea de la empresa principal',estado:'pendiente',prioridad:'media',created_at:'2026-11-04T00:00:00Z'},
+  {id:'80000000-0000-4000-8000-000000000002',empresa_id:linkedCompany,titulo:linkedTask,estado:'pendiente',prioridad:'media',created_at:'2026-11-04T00:00:00Z'},
+ ] : [];
+ const agentes=linked ? [
+  {id:'agente-primary',empresa_id:company,nombre_agente:'Agente de la empresa principal',numero_patente:'1111'},
+  {id:'agente-linked',empresa_id:linkedCompany,nombre_agente:'Agente de la empresa paralela',numero_patente:'2222'},
+ ] : [];
+ const poderes=linked ? [{id:'poder-linked',empresa_id:linkedCompany,nombre:'Apoderado de la empresa paralela',poder_notarial_instrumento:'123'}] : [];
  const reviews=[{id:'70000000-0000-4000-8000-000000000004',obligacion_id:oid(4),empresa_id:company,revisada_en:'2026-11-01T12:00:00Z',proxima_revision:'2026-11-08',resultado:'verificada'}];
  const user={id:uid,email:'cliente@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-10-01T12:00:00Z'};
+ const avisos=linked ? [
+  {id:'aviso-primary',user_id:uid,titulo:'Aviso de la empresa principal',referencia_tipo:'obligacion',referencia_id:oid(1),leida:false,created_at:'2026-11-04T00:00:00Z'},
+  {id:'aviso-linked',user_id:uid,titulo:'Aviso de la empresa paralela',referencia_tipo:'obligacion',referencia_id:oid(5),leida:false,created_at:'2026-11-04T00:00:00Z'},
+ ] : [];
  const exp=Date.parse('2026-11-05T12:00:00Z')/1000;
  const token=[Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url'),Buffer.from(JSON.stringify({sub:uid,role:'authenticated',exp})).toString('base64url'),'fixture'].join('.');
- await context.addInitScript(({token,user,exp,company})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:86400,expires_at:exp,token_type:'bearer',user}));localStorage.setItem('selectedEmpresaId',company);},{token,user,exp,company});
+ await context.addInitScript(({token,user,exp,company})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:86400,expires_at:exp,token_type:'bearer',user}));localStorage.setItem('selectedEmpresaId',company);localStorage.setItem(`compliance_onboarding_done_${user.id}`,'true');},{token,user,exp,company});
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.hostname!=='127.0.0.1')return route.abort();
@@ -54,7 +68,7 @@ async function setup({deny=false,loseResponse=false,linked=false}={}){
    if(loseResponse){loseResponse=false;return json({message:'Respuesta perdida después de guardar'},503);}return json('60000000-0000-4000-8000-000000000001');
   }
   if(url.pathname.includes('/rpc/'))return json(null);
-  let rows=table==='profiles'?[{id:uid,empresa_id:company,nombre_completo:'Persona ficticia',notificaciones_activas:false}]:table==='empresas'?companies:table==='obligaciones'?obligations:table==='obligacion_ocurrencias'?occurrences:table==='obligacion_cumplimientos'?completions:table==='obligacion_reglas'?rules:table==='obligacion_revisiones'?reviews:[];
+  let rows=table==='profiles'?[{id:uid,empresa_id:company,nombre_completo:'Persona ficticia',notificaciones_activas:false}]:table==='empresas'?companies:table==='obligaciones'?obligations:table==='obligacion_ocurrencias'?occurrences:table==='obligacion_cumplimientos'?completions:table==='obligacion_reglas'?rules:table==='obligacion_revisiones'?reviews:table==='tareas'?tareas:table==='agentes_aduanales'?agentes:table==='apoderados_legales'?poderes:table==='notificaciones'?avisos:[];
   for(const [key,value] of url.searchParams){
    if(value.startsWith('eq.'))rows=rows.filter(row=>String(key==='obligaciones.activa'?row.obligaciones?.activa:row[key])===value.slice(3));
    if(value.startsWith('in.')){const ids=value.slice(4,-1).split(',');rows=rows.filter(row=>ids.includes(String(row[key])));}
@@ -130,9 +144,9 @@ try{
  assert.equal(await denied.page.getByRole('button',{name:'Marcar como cumplida'}).count(),0);
  await denied.context.close();
  const linked=await setup({linked:true});
- const selector=linked.page.locator('aside').getByRole('combobox',{name:'Empresa del calendario'});
+ const selector=linked.page.locator('aside').getByRole('combobox',{name:'Empresa activa'});
  await selector.getByText('Empresa ficticia',{exact:true}).waitFor();
- assert.equal(await linked.page.locator('main').getByRole('combobox',{name:'Empresa del calendario'}).count(),0);
+ assert.equal(await linked.page.locator('main').getByRole('combobox',{name:'Empresa activa'}).count(),0);
  const primaryEvent=linked.page.locator('.fc-event').filter({hasText:'Entrega mensual ficticia'}).first();
  const linkedEvent=linked.page.locator('.fc-event').filter({hasText:'Entrega de empresa paralela'}).first();
  assert.equal(await linkedEvent.count(),0);
@@ -153,11 +167,46 @@ try{
  assert.equal(await linkedEvent.count(),0);
  await linked.page.setViewportSize({width:390,height:844});
  await linked.page.getByRole('button',{name:'Abrir menú'}).click();
- await linked.page.getByRole('dialog').getByRole('combobox',{name:'Empresa del calendario'}).click();
+ await linked.page.getByRole('dialog').getByRole('combobox',{name:'Empresa activa'}).click();
  await linked.page.getByRole('option',{name:linkedName}).click();
  await linked.page.keyboard.press('Escape');
  await linkedEvent.waitFor();
  assert.equal(await primaryEvent.count(),0);
+ await linked.page.setViewportSize({width:1360,height:1050});
+ const sidebar=linked.page.locator('aside');
+ await sidebar.getByRole('button',{name:'Mi Empresa',exact:true}).click();
+ await linked.page.getByRole('heading',{name:linkedName,exact:true}).waitFor();
+ await linked.page.getByText('Domicilio de la empresa paralela',{exact:true}).waitFor();
+ await linked.page.getByRole('tab',{name:'Contactos'}).click();
+ await linked.page.getByText('Agente de la empresa paralela',{exact:true}).waitFor();
+ await linked.page.getByText('Apoderado de la empresa paralela',{exact:true}).waitFor();
+ assert.equal(await linked.page.getByText('Agente de la empresa principal',{exact:true}).count(),0);
+ await linked.page.getByRole('button',{name:'Notificaciones'}).click();
+ await linked.page.getByText('Aviso de la empresa paralela',{exact:true}).waitFor();
+ assert.equal(await linked.page.getByText('Aviso de la empresa principal',{exact:true}).count(),0);
+ await linked.page.keyboard.press('Escape');
+ await linked.page.reload();
+ await linked.page.getByRole('heading',{name:linkedName,exact:true}).waitFor();
+ await selector.click();
+ await linked.page.getByRole('option',{name:'Empresa ficticia',exact:true}).click();
+ await linked.page.getByRole('heading',{name:'Empresa ficticia',exact:true}).waitFor();
+ await selector.click();
+ await linked.page.getByRole('option',{name:linkedName}).click();
+ await linked.page.getByRole('heading',{name:linkedName,exact:true}).waitFor();
+ await sidebar.getByRole('button',{name:'Pendientes',exact:true}).click();
+ await linked.page.waitForURL('**/pendientes');
+ await linked.page.waitForFunction(name => document.querySelector('aside [role=combobox]')?.textContent.includes(name),linkedName);
+ await linked.page.getByText('Entrega de empresa paralela',{exact:true}).first().waitFor();
+ assert.equal(await linked.page.getByText('Entrega mensual ficticia',{exact:true}).count(),0);
+ await linked.page.getByRole('button',{name:'Ver calendario',exact:true}).click();
+ await linkedEvent.waitFor();
+ await linked.page.goto(`${base}/tareas`);
+ await linked.page.getByText(linkedTask,{exact:true}).first().waitFor();
+ assert.equal(await linked.page.getByText('Tarea de la empresa principal',{exact:true}).count(),0);
+ await selector.click();
+ await linked.page.getByRole('option',{name:'Empresa ficticia',exact:true}).click();
+ await linked.page.getByText('Tarea de la empresa principal',{exact:true}).first().waitFor();
+ assert.equal(await linked.page.getByText(linkedTask,{exact:true}).count(),0);
  assert.deepEqual(linked.errors,[]);
  await linked.context.close();
  console.log(`PASS: mes inicial, filtro de cumplidas, panel V2 sin navegación, evidencia/reintento, revisión correcta, exportación filtrada con alarmas y permisos. Evidencia: ${evidenceDir}`);

@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { useEmpresaCliente } from '@/hooks/useEmpresaCliente';
 import { useEmpresaContext } from '@/hooks/useEmpresaContext';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -64,11 +65,18 @@ const estadoLabels: Record<string, string> = {
 };
 
 export default function Dashboard() {
+  const { role } = useAuth();
+  const { selectedEmpresaId } = useEmpresaContext();
+  const cliente = useEmpresaCliente();
+  const empresaId = role === 'cliente' ? cliente.empresa?.id ?? null : selectedEmpresaId;
+  return <VistaDashboard key={role === 'cliente' ? empresaId ?? 'cliente' : 'equipo'} empresaId={empresaId} />;
+}
+
+function VistaDashboard({ empresaId }: { empresaId: string | null }) {
   const { user, role, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { selectedEmpresaId } = useEmpresaContext();
-  const { data, loading: analyticsLoading, refetch } = useAnalytics(selectedEmpresaId);
+  const { data, loading: analyticsLoading, refetch } = useAnalytics(empresaId);
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [detailSheetOpen, setDetailSheetOpen] = useState(false);
   const [selectedTareaId, setSelectedTareaId] = useState<string | null>(null);
