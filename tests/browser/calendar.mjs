@@ -7,6 +7,7 @@ const evidenceDir=process.env.CALENDAR_EVIDENCE_DIR||'/tmp/calendar-browser-evid
 await fs.mkdir(evidenceDir,{recursive:true});
 const uid='10000000-0000-4000-8000-000000000002',company='20000000-0000-4000-8000-000000000001';
 const linkedCompany='20000000-0000-4000-8000-000000000003';
+const linkedName='Empresa paralela para pruebas de calendario, S. de R.L. de C.V.';
 const oid=n=>`40000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const cid=n=>`50000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const base='http://127.0.0.1:5179';
@@ -21,7 +22,7 @@ async function setup({deny=false,loseResponse=false,linked=false}={}){
  const rules=obligations.map((o,n)=>({id:`rule-${n}`,obligacion_id:o.id,catalogo_id:null,clasificacion_estado:'aprobada',normativa_estado:'pendiente',tipo_control:n===3?'condicion':'periodica',version:1,aplicabilidad:{},parametros:{}}));
  const companies=[companyRow];
  if(linked){
-  const linkedRow={id:linkedCompany,razon_social:'Compañía paralela ficticia',rfc:'PAR000000AAA'};
+  const linkedRow={id:linkedCompany,razon_social:linkedName,rfc:'PAR000000AAA'};
   const linkedObligation={...obligations[0],id:oid(5),empresa_id:linkedCompany,nombre:'Entrega de empresa paralela',empresas:linkedRow};
   companies.unshift(linkedRow); // La empresa principal no tiene que aparecer primero.
   obligations.push(linkedObligation);
@@ -137,9 +138,13 @@ try{
  assert.equal(await linkedEvent.count(),0);
  await selector.click();
  assert.equal(await linked.page.getByRole('option',{name:'Todas las empresas'}).count(),0);
- await linked.page.getByRole('option',{name:'Compañía paralela ficticia'}).click();
+ await linked.page.getByRole('option',{name:linkedName}).click();
  await linkedEvent.waitFor();
- await selector.getByText('Compañía paralela ficticia',{exact:true}).waitFor();
+ const selectedName=selector.getByText(linkedName,{exact:true});
+ await selectedName.waitFor();
+ const nameBox=await selectedName.boundingBox();
+ const selectorBox=await selector.boundingBox();
+ assert.ok(nameBox.y>=selectorBox.y && nameBox.y+nameBox.height<=selectorBox.y+selectorBox.height,'La razón social completa cabe en el selector');
  assert.equal(await primaryEvent.count(),0);
  assert.ok(linked.calls.some(call=>call.table==='asegurar_horizonte_calendario'&&JSON.parse(call.body).p_empresa_id===linkedCompany));
  await selector.click();
@@ -149,7 +154,7 @@ try{
  await linked.page.setViewportSize({width:390,height:844});
  await linked.page.getByRole('button',{name:'Abrir menú'}).click();
  await linked.page.getByRole('dialog').getByRole('combobox',{name:'Empresa del calendario'}).click();
- await linked.page.getByRole('option',{name:'Compañía paralela ficticia'}).click();
+ await linked.page.getByRole('option',{name:linkedName}).click();
  await linked.page.keyboard.press('Escape');
  await linkedEvent.waitFor();
  assert.equal(await primaryEvent.count(),0);

@@ -87,7 +87,7 @@ export default function Calendario() {
     <Select value={empresaFiltrada ?? undefined} onValueChange={setEmpresaCliente}>
       <SelectTrigger
         aria-label="Empresa del calendario"
-        className="h-auto min-h-11 gap-2 rounded-lg border-sidebar-border/40 bg-sidebar-accent/60 text-left text-sidebar-foreground hover:bg-sidebar-accent [&>svg]:shrink-0"
+        className="h-auto min-h-11 gap-2 rounded-lg border-sidebar-border/40 bg-sidebar-accent/60 text-left text-sidebar-foreground hover:bg-sidebar-accent sm:h-auto [&>svg]:shrink-0"
       >
         <div className="min-w-0">
           <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-sidebar-foreground/60">Mi Empresa</span>
