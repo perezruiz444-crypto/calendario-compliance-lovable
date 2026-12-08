@@ -180,11 +180,14 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
               </div>
             ) : (
               <SheetTitle
-                className="text-xl font-heading cursor-pointer hover:text-primary/80 transition-colors group flex items-center gap-2 flex-1"
-                onClick={() => startEditing('titulo', tarea.titulo)}
+                className={cn(
+                  'text-xl font-heading flex items-center gap-2 flex-1',
+                  !readOnly && 'cursor-pointer hover:text-primary/80 transition-colors group',
+                )}
+                onClick={readOnly ? undefined : () => startEditing('titulo', tarea.titulo)}
               >
                 {tarea.titulo}
-                <Pencil className="h-3.5 w-3.5 opacity-0 group-hover:opacity-50 transition-opacity" />
+                {!readOnly && <Pencil className="h-3.5 w-3.5 opacity-0 group-hover:opacity-50 transition-opacity" />}
               </SheetTitle>
             )}
             <SavedIndicator field="titulo" />
@@ -353,6 +356,14 @@ export default function TareaDetailSheet({ open, onOpenChange, tareaId, onUpdate
                     <Button size="sm" variant="default" onClick={() => finishEditing('descripcion')}>Guardar</Button>
                     <Button size="sm" variant="ghost" onClick={() => setEditingField(null)}>Cancelar</Button>
                   </div>
+                </div>
+              ) : readOnly ? (
+                <div className="w-full text-left rounded-md p-3 min-h-[60px]">
+                  {tarea.descripcion ? (
+                    <p className="text-sm whitespace-pre-wrap">{tarea.descripcion}</p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground italic">Sin descripción</p>
+                  )}
                 </div>
               ) : (
                 <button

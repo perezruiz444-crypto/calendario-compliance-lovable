@@ -123,7 +123,15 @@ export default function Calendario() {
           }}
         />}
         <Suspense fallback={<p role="status">Cargando detalle…</p>}>
-          {taskId && <TareaDetailSheet tareaId={taskId} open onOpenChange={open => { if (!open) setTaskId(null); }} onUpdate={() => setRefreshKey(value => value + 1)} />}
+          {taskId && (
+            <TareaDetailSheet
+              tareaId={taskId}
+              open
+              onOpenChange={open => { if (!open) setTaskId(null); }}
+              onUpdate={() => setRefreshKey(value => value + 1)}
+              readOnly={isCliente && empresaFiltrada !== cliente.principal}
+            />
+          )}
         </Suspense>
       </div>
     </DashboardLayout>
