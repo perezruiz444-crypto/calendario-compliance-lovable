@@ -10,15 +10,59 @@ import { Badge } from '@/components/ui/badge';
 import { useNotifications } from '@/hooks/useNotifications';
 import { NotificationItem } from './NotificationItem';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/useAuth';
+import { useEmpresaCliente } from '@/hooks/useEmpresaCliente';
+import { supabase } from '@/integrations/supabase/client';
 import type { Notification } from '@/hooks/useNotifications';
 
 export function NotificationDropdown() {
-  const { notifications, unreadCount, markAsRead, markAllAsRead, loading } = useNotifications();
+  const avisos = useNotifications();
+  const { user, role } = useAuth();
+  const empresaId = useEmpresaCliente().empresa?.id;
+  const idsPorTipo = (tipo: string) => avisos.notifications.flatMap(n =>
+    n.referencia_tipo === tipo && n.referencia_id ? [n.referencia_id] : []);
+  const obligaciones = idsPorTipo('obligacion');
+  const tareas = idsPorTipo('tarea');
+  const alcance = useQuery({
+    queryKey: ['avisos-empresa', user?.id, empresaId, obligaciones, tareas],
+    enabled: role === 'cliente' && !!empresaId && (obligaciones.length > 0 || tareas.length > 0),
+    queryFn: async () => {
+      if (!empresaId) return [];
+      const [obs, items] = await Promise.all([
+        obligaciones.length ? supabase.from('obligaciones').select('id').eq('empresa_id', empresaId).in('id', obligaciones) : null,
+        tareas.length ? supabase.from('tareas').select('id').eq('empresa_id', empresaId).in('id', tareas) : null,
+      ]);
+      if (obs?.error) throw obs.error;
+      if (items?.error) throw items.error;
+      return [...(obs?.data ?? []), ...(items?.data ?? [])].map(row => row.id);
+    },
+  });
+  const isCliente = role === 'cliente';
+  const notifications = isCliente ? avisos.notifications.filter(n => {
+    if (n.referencia_tipo === 'empresa') return !!empresaId && n.referencia_id === empresaId;
+    if (n.referencia_tipo === 'obligacion' || n.referencia_tipo === 'tarea') {
+      return !!n.referencia_id && !!alcance.data?.includes(n.referencia_id);
+    }
+    return true;
+  }) : avisos.notifications;
+  const unreadCount = isCliente ? notifications.filter(n => !n.leida).length : avisos.unreadCount;
+  const { markAsRead } = avisos;
+  const loading = avisos.loading || (isCliente && alcance.isFetching);
+  const markAllAsRead = async () => {
+    if (!isCliente) return avisos.markAllAsRead();
+    await Promise.all(notifications.filter(n => !n.leida).map(n => markAsRead(n.id)));
+    await avisos.refetch();
+  };
   const navigate = useNavigate();
 
   const handleNotificationClick = (notification: Notification) => {
     if (notification.referencia_tipo === 'tarea') {
       navigate('/tareas');
+    } else if (isCliente && notification.referencia_tipo === 'obligacion') {
+      navigate('/pendientes');
+    } else if (isCliente && notification.referencia_tipo === 'empresa') {
+      navigate('/mi-empresa');
     } else if (notification.referencia_tipo === 'mensaje') {
       navigate('/mensajes');
     }

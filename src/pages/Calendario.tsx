@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import DashboardCalendar from '@/components/dashboard/DashboardCalendar';
+import { useEmpresaCliente } from '@/hooks/useEmpresaCliente';
 import { useEmpresaContext } from '@/hooks/useEmpresaContext';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/integrations/supabase/client';
@@ -19,7 +20,7 @@ export default function Calendario() {
   const { user, role, loading } = useAuth();
   const { selectedEmpresaId, setSelectedEmpresaId } = useEmpresaContext();
   const navigate = useNavigate();
-  const [empresaCliente, setEmpresaCliente] = useState<string | null>(null);
+  const cliente = useEmpresaCliente();
   const [taskId, setTaskId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -28,23 +29,16 @@ export default function Calendario() {
   }, [user, loading, navigate]);
 
   const isCliente = role === 'cliente';
-  const { data: acceso, isError: empresasError } = useQuery({
+  const { data: empresas = [], isError: empresasError } = useQuery({
     queryKey: ['empresas-calendario', user?.id, role],
-    enabled: !!user && !!role,
+    enabled: !!user && !!role && !isCliente,
     queryFn: async () => {
       const { data, error } = await supabase.from('empresas').select('id, razon_social').order('razon_social');
       if (error) throw error;
-      if (!isCliente || data.length <= 1) return { empresas: data, principal: data[0]?.id };
-      const { data: perfil, error: perfilError } = await supabase.from('profiles')
-        .select('empresa_id').eq('id', user!.id).maybeSingle();
-      if (perfilError) throw perfilError;
-      return { empresas: data, principal: perfil?.empresa_id };
+      return data;
     },
   });
-  const empresas = acceso?.empresas ?? [];
-  const empresaFiltrada = isCliente
-    ? empresas.find(empresa => empresa.id === empresaCliente)?.id ?? acceso?.principal ?? null
-    : selectedEmpresaId ?? 'all';
+  const empresaFiltrada = isCliente ? cliente.empresa?.id ?? null : selectedEmpresaId ?? 'all';
 
   const [exportItems, setExportItems] = useState<CalendarExportItem[] | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -83,27 +77,8 @@ export default function Calendario() {
   const opcionesEmpresa = empresas.map(empresa => (
     <SelectItem key={empresa.id} value={empresa.id}>{empresa.razon_social}</SelectItem>
   ));
-  const selectorCliente = isCliente && empresas.length > 1 ? (
-    <Select value={empresaFiltrada ?? undefined} onValueChange={setEmpresaCliente}>
-      <SelectTrigger
-        aria-label="Empresa del calendario"
-        className="h-auto min-h-11 gap-2 rounded-lg border-sidebar-border/40 bg-sidebar-accent/60 text-left text-sidebar-foreground hover:bg-sidebar-accent sm:h-auto [&>svg]:shrink-0"
-      >
-        <div className="min-w-0">
-          <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-sidebar-foreground/60">Mi Empresa</span>
-          <span className="block break-words font-semibold leading-snug">
-            <SelectValue placeholder="Selecciona una empresa" />
-          </span>
-        </div>
-      </SelectTrigger>
-      <SelectContent align="start" className="max-w-[min(24rem,calc(100vw-2rem))]">
-        {opcionesEmpresa}
-      </SelectContent>
-    </Select>
-  ) : undefined;
-
   return (
-    <DashboardLayout currentPage="/calendario" clientCompanyControl={selectorCliente}>
+    <DashboardLayout currentPage="/calendario">
       <div className="space-y-6">
         <PageHeader
           eyebrow="Agenda · Vencimientos"
@@ -135,7 +110,7 @@ export default function Calendario() {
           }
         />
 
-        {empresasError && <p role="alert" className="text-sm text-muted-foreground">No pudimos cargar el filtro de empresas.</p>}
+        {(isCliente ? cliente.isError : empresasError) && <p role="alert" className="text-sm text-muted-foreground">No pudimos cargar el filtro de empresas.</p>}
         {(!isCliente || empresaFiltrada) && <DashboardCalendar
           key={isCliente ? empresaFiltrada : 'equipo'}
           height="700px"

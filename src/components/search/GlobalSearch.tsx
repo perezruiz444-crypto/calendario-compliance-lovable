@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useEmpresaCliente } from '@/hooks/useEmpresaCliente';
 import {
   Command,
   CommandDialog,
@@ -31,6 +32,7 @@ export function GlobalSearch() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { role } = useAuth();
+  const empresaId = useEmpresaCliente().empresa?.id;
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -58,6 +60,7 @@ export function GlobalSearch() {
   }, [searchQuery]);
 
   const performSearch = async () => {
+    if (role === 'cliente' && !empresaId) return;
     setLoading(true);
     try {
       const searchTerm = `%${searchQuery}%`;
@@ -84,8 +87,8 @@ export function GlobalSearch() {
         .limit(5);
 
       const [empresasRes, tareasRes, mensajesRes] = await Promise.all([
-        empresasQuery,
-        tareasQuery,
+        empresaId && role === 'cliente' ? empresasQuery.eq('id', empresaId) : empresasQuery,
+        empresaId && role === 'cliente' ? tareasQuery.eq('empresa_id', empresaId) : tareasQuery,
         mensajesQuery
       ]);
 
@@ -107,7 +110,7 @@ export function GlobalSearch() {
     
     switch (type) {
       case 'empresa':
-        navigate(`/empresas/${id}`);
+        navigate(role === 'cliente' ? '/mi-empresa' : `/empresas/${id}`);
         break;
       case 'tarea':
         navigate('/tareas');
@@ -154,7 +157,7 @@ export function GlobalSearch() {
 
           {!loading && hasResults && (
             <>
-              {results.empresas.length > 0 && (role === 'administrador' || role === 'consultor') && (
+              {results.empresas.length > 0 && (
                 <CommandGroup heading="Empresas">
                   {results.empresas.map((empresa) => (
                     <CommandItem

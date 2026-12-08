@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PageTransition } from './PageTransition';
 import { useAuth } from '@/hooks/useAuth';
+import { useEmpresaCliente } from '@/hooks/useEmpresaCliente';
 import { useEmpresaContext } from '@/hooks/useEmpresaContext';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -16,6 +17,7 @@ import { NotificationDropdown } from '@/components/notifications/NotificationDro
 import { GlobalSearch } from '@/components/search/GlobalSearch';
 import { PushNotificationPrompt } from '@/components/notifications/PushNotificationPrompt';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { EmpresaSelectorDropdown } from '@/components/empresas/EmpresaSelectorDropdown';
@@ -28,7 +30,6 @@ interface DashboardLayoutProps {
   children: ReactNode;
   currentPage?: string;
   onReopenTour?: () => void;
-  clientCompanyControl?: ReactNode;
 }
 
 const navItems = [
@@ -205,11 +206,11 @@ function SidebarContent({
 
 // ── Layout principal ───────────────────────────────────────────────────
 
-export default function DashboardLayout({ children, currentPage, onReopenTour, clientCompanyControl }: DashboardLayoutProps) {
+export default function DashboardLayout({ children, currentPage, onReopenTour }: DashboardLayoutProps) {
   const { user, role, signOut, actualRole, simulatedRole, setSimulatedRole } = useAuth();
   const navigate = useNavigate();
   const { selectedEmpresaId, setSelectedEmpresaId } = useEmpresaContext();
-  const [empresaInfo, setEmpresaInfo] = useState<{ razon_social: string } | null>(null);
+  const cliente = useEmpresaCliente();
   const [userName, setUserName] = useState('');
 
   useEffect(() => {
@@ -217,18 +218,13 @@ export default function DashboardLayout({ children, currentPage, onReopenTour, c
       if (!user) return;
       const { data: profile } = await supabase
         .from('profiles')
-        .select('nombre_completo, empresa_id')
+        .select('nombre_completo')
         .eq('id', user.id)
         .maybeSingle();
       if (profile?.nombre_completo) setUserName(profile.nombre_completo);
-      if (role === 'cliente' && profile?.empresa_id) {
-        const { data: empresa } = await supabase
-          .from('empresas').select('razon_social').eq('id', profile.empresa_id).maybeSingle();
-        setEmpresaInfo(empresa);
-      }
     };
     fetch();
-  }, [role, user]);
+  }, [user]);
 
   const handleSignOut = async () => { await signOut(); navigate('/auth'); };
 
@@ -242,7 +238,7 @@ export default function DashboardLayout({ children, currentPage, onReopenTour, c
     userName,
     userEmail: user?.email || '',
     currentPage,
-    empresaInfo,
+    empresaInfo: cliente.empresa,
     selectedEmpresaId,
     setSelectedEmpresaId,
     onNavigate: navigate,
@@ -251,7 +247,24 @@ export default function DashboardLayout({ children, currentPage, onReopenTour, c
     simulatedRole,
     setSimulatedRole,
     onReopenTour,
-    clientCompanyControl,
+    clientCompanyControl: cliente.empresas.length > 1 ? (
+      <Select value={cliente.empresa?.id} onValueChange={cliente.selectEmpresa}>
+        <SelectTrigger
+          aria-label="Empresa activa"
+          className="h-auto min-h-11 gap-2 rounded-lg border-sidebar-border/40 bg-sidebar-accent/60 text-left text-sidebar-foreground hover:bg-sidebar-accent sm:h-auto [&>svg]:shrink-0"
+        >
+          <div className="min-w-0">
+            <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-sidebar-foreground/60">Mi Empresa</span>
+            <span className="block break-words font-semibold leading-snug">
+              <SelectValue placeholder="Selecciona una empresa" />
+            </span>
+          </div>
+        </SelectTrigger>
+        <SelectContent align="start" className="max-w-[min(24rem,calc(100vw-2rem))]">
+          {cliente.empresas.map(empresa => <SelectItem key={empresa.id} value={empresa.id}>{empresa.razon_social}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    ) : undefined,
   };
 
   return (
@@ -293,7 +306,7 @@ export default function DashboardLayout({ children, currentPage, onReopenTour, c
           <span className="eyebrow text-[10px] capitalize">{todayLabel}</span>
         </div>
         <div className="flex-1 max-w-[480px] mx-auto">
-          <GlobalSearch />
+          <GlobalSearch key={role === 'cliente' ? cliente.empresa?.id ?? 'cliente' : 'equipo'} />
         </div>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />

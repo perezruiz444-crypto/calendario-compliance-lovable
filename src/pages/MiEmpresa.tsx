@@ -4,6 +4,7 @@ import { obligationsV2Enabled } from '@/lib/obligationFeature';
 import { ConnectedObligacionesOverview } from '@/components/obligaciones/ConnectedObligacionesOverview';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useEmpresaCliente } from '@/hooks/useEmpresaCliente';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -41,7 +42,28 @@ interface EvidenciaSeleccionada {
 
 export default function MiEmpresa() {
   const { user, role, loading } = useAuth();
+  const cliente = useEmpresaCliente();
   const navigate = useNavigate();
+  useEffect(() => {
+    if (!loading && !user) navigate('/auth');
+    else if (!loading && role !== 'cliente') navigate('/dashboard');
+  }, [user, role, loading, navigate]);
+
+  return (
+    <DashboardLayout currentPage="/mi-empresa">
+      {cliente.empresa ? (
+        <FichaEmpresa key={cliente.empresa.id} empresaId={cliente.empresa.id} linkedReadOnly={cliente.empresa.id !== cliente.principal} />
+      ) : (
+        <p className="p-8 text-muted-foreground" role={cliente.isError ? 'alert' : 'status'}>
+          {cliente.isError ? 'No pudimos cargar tu empresa.' : cliente.isPending ? 'Buscando tu empresa…' : 'No tienes una empresa asignada.'}
+        </p>
+      )}
+    </DashboardLayout>
+  );
+}
+
+function FichaEmpresa({ empresaId, linkedReadOnly }: { empresaId: string; linkedReadOnly: boolean }) {
+  const { user } = useAuth();
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [apoderados, setApoderados] = useState<ApoderadoLegal[]>([]);
   const [domicilios, setDomicilios] = useState<DomicilioOperacion[]>([]);
@@ -65,36 +87,28 @@ export default function MiEmpresa() {
   const [evidenciaObl, setEvidenciaObl] = useState<EvidenciaSeleccionada | null>(null);
 
   useEffect(() => {
-    if (!loading && !user) navigate('/auth');
-    if (!loading && role !== 'cliente') navigate('/dashboard');
-  }, [user, role, loading, navigate]);
-
-  useEffect(() => {
-    if (user && role === 'cliente') fetchEmpresaData();
-  }, [user, role]);
+    if (user) fetchEmpresaData();
+  }, [user, empresaId]);
 
   const fetchEmpresaData = async () => {
     if (!user) { setLoadingData(false); return; }
     setLoadingData(true);
     try {
-      const { data: profile } = await supabase
-        .from('profiles').select('empresa_id').eq('id', user.id).maybeSingle();
-      if (!profile?.empresa_id) { setLoadingData(false); return; }
-
       const [empresaRes, apoderadosRes, domiciliosRes, agentesRes, obligacionesRes, misAsigRes, tareasRes] = await Promise.all([
-        supabase.from('empresas').select('*').eq('id', profile.empresa_id).maybeSingle(),
-        supabase.from('apoderados_legales').select('*').eq('empresa_id', profile.empresa_id),
-        supabase.from('domicilios_operacion').select('*').eq('empresa_id', profile.empresa_id).is('programa', null),
-        supabase.from('agentes_aduanales').select('*').eq('empresa_id', profile.empresa_id),
+        supabase.from('empresas').select('*').eq('id', empresaId).maybeSingle(),
+        supabase.from('apoderados_legales').select('*').eq('empresa_id', empresaId),
+        supabase.from('domicilios_operacion').select('*').eq('empresa_id', empresaId),
+        supabase.from('agentes_aduanales').select('*').eq('empresa_id', empresaId),
         supabase
           .from('obligacion_ocurrencias')
           .select('*, obligaciones(id, nombre, categoria, presentacion, descripcion, responsable_id, responsable_tipo)')
-          .eq('empresa_id', profile.empresa_id)
+          .eq('empresa_id', empresaId)
           .order('fecha_vencimiento', { ascending: true, nullsFirst: false }),
         supabase.from('obligacion_responsables').select('obligacion_id').eq('user_id', user.id),
-        supabase.from('tareas').select('*').eq('empresa_id', profile.empresa_id).neq('estado', 'completada').order('fecha_vencimiento', { ascending: true, nullsFirst: false }),
+        supabase.from('tareas').select('*').eq('empresa_id', empresaId).neq('estado', 'completada').order('fecha_vencimiento', { ascending: true, nullsFirst: false }),
       ]);
 
+      if (empresaRes.error) throw empresaRes.error;
       setEmpresa(empresaRes.data);
       setApoderados(apoderadosRes.data || []);
       setDomicilios(domiciliosRes.data || []);
@@ -149,7 +163,7 @@ export default function MiEmpresa() {
         const { data: cData } = await supabase
           .from('obligacion_cumplimientos')
           .select('ocurrencia_id, completada, vigente')
-          .eq('empresa_id', profile.empresa_id)
+          .eq('empresa_id', empresaId)
           .in('ocurrencia_id', ocIds);
         if (cData) {
           const map: Record<string, boolean> = {};
@@ -235,7 +249,7 @@ export default function MiEmpresa() {
 
   const categorias = [...new Set(obligaciones.map((o) => o.categoria))];
 
-  if (loading || loadingData) {
+  if (loadingData) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
@@ -245,18 +259,18 @@ export default function MiEmpresa() {
 
   if (!empresa) {
     return (
-      <DashboardLayout currentPage="/mi-empresa">
-        <Card>
-          <CardContent className="py-12 text-center">
-            <Building2 className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">No se encontró información de tu empresa</p>
-          </CardContent>
-        </Card>
-      </DashboardLayout>
+      <Card>
+        <CardContent className="py-12 text-center">
+          <Building2 className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+          <p className="text-muted-foreground">No se encontró información de tu empresa</p>
+        </CardContent>
+      </Card>
     );
   }
 
   const completadas = obligaciones.filter((ob) => cumplimientos[ob.id]).length;
+  const domiciliosGenerales = domicilios.filter(d => !d.programa);
+  const domiciliosImmex = domicilios.filter(d => d.programa === 'immex');
   const total = obligaciones.length;
   const pendientes = total - completadas;
   const porVencer = obligaciones.filter((ob) => {
@@ -272,7 +286,7 @@ export default function MiEmpresa() {
     .slice(0, 8);
 
   return (
-    <DashboardLayout currentPage="/mi-empresa">
+    <>
       <div className="space-y-6">
         
         {/* HERO BANNER */}
@@ -455,7 +469,7 @@ export default function MiEmpresa() {
                         <div key={tarea.id} className="flex items-start gap-3 p-3 border rounded-lg bg-card hover:bg-muted/30 transition-colors">
                           <div className="pt-0.5">
                             <Checkbox
-                              disabled={isCompleting}
+                              disabled={isCompleting || linkedReadOnly}
                               onCheckedChange={async () => {
                                 setCompletingTarea(tarea.id);
                                 const { error } = await supabase
@@ -685,6 +699,14 @@ export default function MiEmpresa() {
                       <div><p className="eyebrow-primary text-muted-foreground">Número</p><p className="text-sm font-body font-medium">{empresa.immex_numero}</p></div>
                       {empresa.immex_tipo && <div><p className="eyebrow-primary text-muted-foreground">Tipo</p><p className="text-sm font-body">{empresa.immex_tipo}</p></div>}
                       {empresa.immex_modalidad && <div className="col-span-2"><p className="eyebrow-primary text-muted-foreground">Modalidad</p><p className="text-sm font-body">{empresa.immex_modalidad}</p></div>}
+                      {empresa.immex_fecha_autorizacion && (
+                        <div><p className="eyebrow-primary text-muted-foreground">Autorización original</p><p className="text-sm">{format(parseCalendarDate(empresa.immex_fecha_autorizacion), 'dd/MM/yyyy')}</p></div>
+                      )}
+                      {domiciliosImmex.length > 0 && (
+                        <div className="col-span-2"><p className="eyebrow-primary text-muted-foreground">Domicilios autorizados</p>
+                          {domiciliosImmex.map(d => <p className="text-sm" key={d.id}>{d.domicilio}</p>)}
+                        </div>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -716,6 +738,12 @@ export default function MiEmpresa() {
                 </Card>
               )}
               {/* Certificación IVA/IEPS */}
+              {!empresa.cert_iva_ieps_oficio && empresa.cert_iva_ieps_nota && (
+                <Card className="shadow-sm border-primary/10">
+                  <CardHeader className="pb-3"><CardTitle className="font-heading text-base">Antecedentes de IVA e IEPS</CardTitle></CardHeader>
+                  <CardContent><p className="whitespace-pre-line break-words text-sm">{empresa.cert_iva_ieps_nota}</p></CardContent>
+                </Card>
+              )}
               {empresa.cert_iva_ieps_oficio && (
                 <Card className="shadow-sm border-primary/10">
                   <CardHeader className="pb-3">
@@ -728,19 +756,6 @@ export default function MiEmpresa() {
                         <div><p className="eyebrow-primary text-muted-foreground">Autorización</p><p className="text-sm font-body">{format(parseISO(empresa.cert_iva_ieps_fecha_autorizacion), 'dd/MM/yyyy', { locale: es })}</p></div>
                       )}
                     </div>
-                    {apoderados.length > 0 && (
-                      <div className="pt-3 border-t">
-                        <p className="eyebrow-primary text-muted-foreground mb-2">Apoderados Legales</p>
-                        <div className="space-y-1.5">
-                          {apoderados.map(a => (
-                            <div key={a.id} className="text-sm font-body flex items-center justify-between">
-                              <span>{a.nombre}</span>
-                              {a.tipo_apoderado && <Badge variant="secondary" className="text-[10px] px-1.5 h-4 py-0">{a.tipo_apoderado}</Badge>}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </CardContent>
                 </Card>
               )}
@@ -760,10 +775,21 @@ export default function MiEmpresa() {
 
           {/* Contactos Tab (Merged Domicilios + Agentes) */}
           <TabsContent value="contactos" className="space-y-6">
+            {(empresa.numero_escritura || empresa.fecha_constitucion || empresa.datos_notario || empresa.actividad_economica) && (
+              <Card>
+                <CardHeader className="pb-2"><CardTitle className="font-heading text-base">Datos de la empresa</CardTitle></CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  {empresa.actividad_economica && <p>Actividad económica: {empresa.actividad_economica}</p>}
+                  {empresa.numero_escritura && <p>Escritura constitutiva: {empresa.numero_escritura}</p>}
+                  {empresa.fecha_constitucion && <p>Fecha de constitución: {format(parseCalendarDate(empresa.fecha_constitucion), 'dd/MM/yyyy')}</p>}
+                  {empresa.datos_notario && <p>{empresa.datos_notario}</p>}
+                </CardContent>
+              </Card>
+            )}
             <div className="space-y-4">
               <h3 className="text-lg font-heading font-medium flex items-center gap-2"><Building2 className="w-5 h-5" /> Domicilios</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {domicilios.length > 0 ? domicilios.map(d => (
+                {domiciliosGenerales.length > 0 ? domiciliosGenerales.map(d => (
                   <Card key={d.id} className="shadow-sm border-primary/5">
                     <CardHeader className="pb-2"><CardTitle className="font-heading text-base">{d.tipo || 'Domicilio de Operación'}</CardTitle></CardHeader>
                     <CardContent><p className="text-sm font-body text-muted-foreground">{d.domicilio}</p></CardContent>
@@ -775,6 +801,20 @@ export default function MiEmpresa() {
                 )}
               </div>
             </div>
+
+            {apoderados.length > 0 && (
+              <Card>
+                <CardHeader className="pb-2"><CardTitle className="font-heading text-base">Apoderados legales</CardTitle></CardHeader>
+                <CardContent className="space-y-2">
+                  {apoderados.map(apoderado => (
+                    <div key={apoderado.id} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span>{apoderado.nombre}</span>
+                      {apoderado.poder_notarial_instrumento && <Badge variant="outline">Instrumento {apoderado.poder_notarial_instrumento}</Badge>}
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
 
             <div className="space-y-4 pt-4 border-t border-border/50">
               <h3 className="text-lg font-heading font-medium flex items-center gap-2"><User className="w-5 h-5" /> Agentes Aduanales</h3>
@@ -795,7 +835,7 @@ export default function MiEmpresa() {
             <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform" />
           </summary>
           <div className="p-5 pt-0 border-t border-border/50">
-            <DashboardCalendar height="500px" />
+            <DashboardCalendar height="500px" filterEmpresaId={empresaId} />
           </div>
         </details>
       </div>
@@ -824,7 +864,7 @@ export default function MiEmpresa() {
           onCompleted={handleEvidenciaCompleted}
         />
       )}
-    </DashboardLayout>
+    </>
   );
 }
 

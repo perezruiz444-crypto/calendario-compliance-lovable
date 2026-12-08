@@ -2,6 +2,7 @@ import { parseCalendarDate, calendarDaysUntil } from '@/lib/obligationDate';
 import { useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { useEmpresaCliente } from '@/hooks/useEmpresaCliente';
 import { useEmpresaContext } from '@/hooks/useEmpresaContext';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useTareasShortcuts } from '@/hooks/useKeyboardShortcuts';
@@ -350,15 +351,28 @@ function KanbanColumn({
 
 
 export default function Tareas() {
+  const { role } = useAuth();
+  const cliente = useEmpresaCliente();
+  const { selectedEmpresaId } = useEmpresaContext();
+  if (role === 'cliente') {
+    const empresaId = cliente.empresa?.id;
+    if (!empresaId) return <DashboardLayout currentPage="/tareas">
+      <p className="p-8 text-muted-foreground" role="status">{cliente.isPending ? 'Buscando tu empresa…' : 'No pudimos cargar tu empresa.'}</p>
+    </DashboardLayout>;
+    return <ListadoTareas key={empresaId} selectedEmpresaId={empresaId} linkedReadOnly={empresaId !== cliente.principal} />;
+  }
+  return <ListadoTareas key="equipo" selectedEmpresaId={selectedEmpresaId} />;
+}
+
+function ListadoTareas({ selectedEmpresaId, linkedReadOnly = false }: { selectedEmpresaId: string | null; linkedReadOnly?: boolean }) {
   const { user, role, loading } = useAuth();
   const navigate = useNavigate();
-  const { selectedEmpresaId } = useEmpresaContext();
   const isMobile = useIsMobile();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Keyboard shortcuts
   useTareasShortcuts({
-    onQuickCreate: () => setDialogOpen(true),
+    onQuickCreate: () => { if (!linkedReadOnly) setDialogOpen(true); },
     onSearch: () => searchInputRef.current?.focus(),
     onListView: () => setViewMode('list'),
     onKanbanView: () => setViewMode('kanban'),
@@ -660,7 +674,7 @@ export default function Tareas() {
     const { active, over } = event;
     setActiveDragId(null);
 
-    if (!over) return;
+    if (!over || linkedReadOnly) return;
     
     const tareaId = active.id as string;
     const validEstados = ['pendiente', 'en_progreso', 'completada', 'cancelada'];
@@ -1415,6 +1429,7 @@ export default function Tareas() {
         open={dialogOpen} 
         onOpenChange={handleDialogClose}
         onTareaCreated={fetchTareas}
+        defaultEmpresaId={role === 'cliente' ? selectedEmpresaId ?? undefined : undefined}
       />
       {selectedTareaId && (
         <TareaDetailSheet
@@ -1422,6 +1437,7 @@ export default function Tareas() {
           onOpenChange={handleDetailDialogClose}
           tareaId={selectedTareaId}
           onUpdate={fetchTareas}
+          readOnly={linkedReadOnly}
         />
       )}
     </DashboardLayout>
