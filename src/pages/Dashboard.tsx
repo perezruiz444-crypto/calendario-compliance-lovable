@@ -69,10 +69,11 @@ export default function Dashboard() {
   const { selectedEmpresaId } = useEmpresaContext();
   const cliente = useEmpresaCliente();
   const empresaId = role === 'cliente' ? cliente.empresa?.id ?? null : selectedEmpresaId;
-  return <VistaDashboard key={role === 'cliente' ? empresaId ?? 'cliente' : 'equipo'} empresaId={empresaId} />;
+  const linkedReadOnly = role === 'cliente' && !!empresaId && empresaId !== cliente.principal;
+  return <VistaDashboard key={role === 'cliente' ? empresaId ?? 'cliente' : 'equipo'} empresaId={empresaId} linkedReadOnly={linkedReadOnly} />;
 }
 
-function VistaDashboard({ empresaId }: { empresaId: string | null }) {
+function VistaDashboard({ empresaId, linkedReadOnly = false }: { empresaId: string | null; linkedReadOnly?: boolean }) {
   const { user, role, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -434,6 +435,7 @@ function VistaDashboard({ empresaId }: { empresaId: string | null }) {
           onOpenChange={(open) => { setDetailSheetOpen(open); if (!open) { setSelectedTareaId(null); refetch(); } }}
           tareaId={selectedTareaId}
           onUpdate={() => refetch()}
+          readOnly={linkedReadOnly}
         />
       )}
 
