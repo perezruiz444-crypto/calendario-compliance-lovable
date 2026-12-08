@@ -388,6 +388,7 @@ export default function Dashboard() {
         {/* Calendario */}
         <DashboardCalendar
           height="500px"
+          filterEmpresaId={role === 'cliente' ? data.empresaCliente?.id : undefined}
           onEventClick={(event) => {
             const { type, data } = event.resource;
             if (type === 'tarea' && data) {

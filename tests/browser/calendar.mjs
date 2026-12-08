@@ -6,10 +6,11 @@ const browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUT
 const evidenceDir=process.env.CALENDAR_EVIDENCE_DIR||'/tmp/calendar-browser-evidence';
 await fs.mkdir(evidenceDir,{recursive:true});
 const uid='10000000-0000-4000-8000-000000000002',company='20000000-0000-4000-8000-000000000001';
+const linkedCompany='20000000-0000-4000-8000-000000000003';
 const oid=n=>`40000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const cid=n=>`50000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const base='http://127.0.0.1:5179';
-async function setup({deny=false,loseResponse=false}={}){
+async function setup({deny=false,loseResponse=false,linked=false}={}){
  const context=await browser.newContext({viewport:{width:1360,height:1050},timezoneId:'America/Mexico_City',acceptDownloads:true});
  await context.routeWebSocket('**/*',socket=>socket.close());
  const calls=[];let uploads=0;
@@ -18,6 +19,15 @@ async function setup({deny=false,loseResponse=false}={}){
  const occurrences=[['2026-11-07',1],['2026-11-10',2],['2026-12-01',3]].map(([date,n])=>({id:cid(n),obligacion_id:oid(n),empresa_id:company,periodo_key:date.slice(0,7),fecha_vencimiento:date,origen_fecha:'heredada',estado:'pendiente',evento_id:null,regla_id:null,obligaciones:obligations.find(o=>o.id===oid(n)),empresas:companyRow}));
  const completions=[{id:'60000000-0000-4000-8000-000000000002',obligacion_id:oid(2),empresa_id:company,ocurrencia_id:cid(2),periodo_key:'2026-11',completada:true,vigente:true,completada_por:uid,created_at:'2026-11-01T12:00:00Z'}];
  const rules=obligations.map((o,n)=>({id:`rule-${n}`,obligacion_id:o.id,catalogo_id:null,clasificacion_estado:'aprobada',normativa_estado:'pendiente',tipo_control:n===3?'condicion':'periodica',version:1,aplicabilidad:{},parametros:{}}));
+ const companies=[companyRow];
+ if(linked){
+  const linkedRow={id:linkedCompany,razon_social:'Compañía paralela ficticia',rfc:'PAR000000AAA'};
+  const linkedObligation={...obligations[0],id:oid(5),empresa_id:linkedCompany,nombre:'Entrega de empresa paralela',empresas:linkedRow};
+  companies.unshift(linkedRow); // La empresa principal no tiene que aparecer primero.
+  obligations.push(linkedObligation);
+  occurrences.push({...occurrences[0],id:cid(5),obligacion_id:oid(5),empresa_id:linkedCompany,obligaciones:linkedObligation,empresas:linkedRow});
+  rules.push({...rules[0],id:'rule-linked',obligacion_id:oid(5)});
+ }
  const reviews=[{id:'70000000-0000-4000-8000-000000000004',obligacion_id:oid(4),empresa_id:company,revisada_en:'2026-11-01T12:00:00Z',proxima_revision:'2026-11-08',resultado:'verificada'}];
  const user={id:uid,email:'cliente@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-10-01T12:00:00Z'};
  const exp=Date.parse('2026-11-05T12:00:00Z')/1000;
@@ -43,7 +53,7 @@ async function setup({deny=false,loseResponse=false}={}){
    if(loseResponse){loseResponse=false;return json({message:'Respuesta perdida después de guardar'},503);}return json('60000000-0000-4000-8000-000000000001');
   }
   if(url.pathname.includes('/rpc/'))return json(null);
-  let rows=table==='profiles'?[{id:uid,empresa_id:company,nombre_completo:'Persona ficticia',notificaciones_activas:false}]:table==='empresas'?[companyRow]:table==='obligaciones'?obligations:table==='obligacion_ocurrencias'?occurrences:table==='obligacion_cumplimientos'?completions:table==='obligacion_reglas'?rules:table==='obligacion_revisiones'?reviews:[];
+  let rows=table==='profiles'?[{id:uid,empresa_id:company,nombre_completo:'Persona ficticia',notificaciones_activas:false}]:table==='empresas'?companies:table==='obligaciones'?obligations:table==='obligacion_ocurrencias'?occurrences:table==='obligacion_cumplimientos'?completions:table==='obligacion_reglas'?rules:table==='obligacion_revisiones'?reviews:[];
   for(const [key,value] of url.searchParams){
    if(value.startsWith('eq.'))rows=rows.filter(row=>String(key==='obligaciones.activa'?row.obligaciones?.activa:row[key])===value.slice(3));
    if(value.startsWith('in.')){const ids=value.slice(4,-1).split(',');rows=rows.filter(row=>ids.includes(String(row[key])));}
@@ -118,5 +128,23 @@ try{
  await denied.page.getByText('Solo consulta: no tienes permiso para registrar en esta obligación.').waitFor();
  assert.equal(await denied.page.getByRole('button',{name:'Marcar como cumplida'}).count(),0);
  await denied.context.close();
+ const linked=await setup({linked:true});
+ const selector=linked.page.getByRole('combobox',{name:'Empresa del calendario'});
+ await selector.getByText('Empresa ficticia',{exact:true}).waitFor();
+ const primaryEvent=linked.page.locator('.fc-event').filter({hasText:'Entrega mensual ficticia'}).first();
+ const linkedEvent=linked.page.locator('.fc-event').filter({hasText:'Entrega de empresa paralela'}).first();
+ assert.equal(await linkedEvent.count(),0);
+ await selector.click();
+ assert.equal(await linked.page.getByRole('option',{name:'Todas las empresas'}).count(),0);
+ await linked.page.getByRole('option',{name:'Compañía paralela ficticia'}).click();
+ await linkedEvent.waitFor();
+ assert.equal(await primaryEvent.count(),0);
+ assert.ok(linked.calls.some(call=>call.table==='asegurar_horizonte_calendario'&&JSON.parse(call.body).p_empresa_id===linkedCompany));
+ await selector.click();
+ await linked.page.getByRole('option',{name:'Empresa ficticia',exact:true}).click();
+ await primaryEvent.waitFor();
+ assert.equal(await linkedEvent.count(),0);
+ assert.deepEqual(linked.errors,[]);
+ await linked.context.close();
  console.log(`PASS: mes inicial, filtro de cumplidas, panel V2 sin navegación, evidencia/reintento, revisión correcta, exportación filtrada con alarmas y permisos. Evidencia: ${evidenceDir}`);
 }finally{await browser.close();}
