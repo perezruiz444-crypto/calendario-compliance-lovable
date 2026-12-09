@@ -23,7 +23,7 @@ import { es } from 'date-fns/locale';
 import { AgentesAduanalesCard } from '@/components/empresas/AgentesAduanalesCard';
 import DashboardCalendar from '@/components/dashboard/DashboardCalendar';
 import { toast } from 'sonner';
-import { getPeriodLabel, CATEGORIA_LABELS, CATEGORIA_COLORS } from '@/lib/obligaciones';
+import { getPeriodLabel, CATEGORIA_LABELS, CATEGORIA_COLORS, PROGRAMA_LABELS } from '@/lib/obligaciones';
 import { CumplimientoHistorial } from '@/components/obligaciones/CumplimientoHistorial';
 import { EvidenciaCumplimiento } from '@/components/obligaciones/EvidenciaCumplimiento';
 import { ExportarCumplimientoButton } from '@/components/obligaciones/ExportarCumplimientoButton';
@@ -269,7 +269,7 @@ function FichaEmpresa({ empresaId, linkedReadOnly }: { empresaId: string; linked
   }
 
   const completadas = obligaciones.filter((ob) => cumplimientos[ob.id]).length;
-  const domiciliosGenerales = domicilios.filter(d => !d.programa);
+  const domicilioFiscal = empresa.domicilio_fiscal?.trim();
   const domiciliosImmex = domicilios.filter(d => d.programa === 'immex');
   const total = obligaciones.length;
   const pendientes = total - completadas;
@@ -789,12 +789,26 @@ function FichaEmpresa({ empresaId, linkedReadOnly }: { empresaId: string; linked
             <div className="space-y-4">
               <h3 className="text-lg font-heading font-medium flex items-center gap-2"><Building2 className="w-5 h-5" /> Domicilios</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {domiciliosGenerales.length > 0 ? domiciliosGenerales.map(d => (
-                  <Card key={d.id} className="shadow-sm border-primary/5">
-                    <CardHeader className="pb-2"><CardTitle className="font-heading text-base">{d.tipo || 'Domicilio de Operación'}</CardTitle></CardHeader>
-                    <CardContent><p className="text-sm font-body text-muted-foreground">{d.domicilio}</p></CardContent>
+                {domicilioFiscal && (
+                  <Card className="shadow-sm border-primary/5">
+                    <CardHeader className="pb-2"><CardTitle className="font-heading text-base">Domicilio fiscal</CardTitle></CardHeader>
+                    <CardContent><p className="text-sm font-body text-muted-foreground">{domicilioFiscal}</p></CardContent>
                   </Card>
-                )) : (
+                )}
+                {domicilios.map(domicilio => {
+                  const programa = domicilio.programa === 'certificacion_iva_ieps' ? 'cert_iva_ieps' : domicilio.programa;
+                  const programaNombre = programa ? PROGRAMA_LABELS[programa] ?? programa : null;
+                  const titulo = programaNombre
+                    ? `Domicilio autorizado · ${programaNombre}`
+                    : domicilio.tipo || 'Domicilio de operación';
+                  return (
+                    <Card key={domicilio.id} className="shadow-sm border-primary/5">
+                      <CardHeader className="pb-2"><CardTitle className="font-heading text-base">{titulo}</CardTitle></CardHeader>
+                      <CardContent><p className="text-sm font-body text-muted-foreground">{domicilio.domicilio}</p></CardContent>
+                    </Card>
+                  );
+                })}
+                {!domicilioFiscal && domicilios.length === 0 && (
                   <div className="col-span-full py-6 text-center border border-dashed rounded-lg bg-muted/10">
                     <p className="text-muted-foreground text-sm">No hay domicilios registrados</p>
                   </div>
